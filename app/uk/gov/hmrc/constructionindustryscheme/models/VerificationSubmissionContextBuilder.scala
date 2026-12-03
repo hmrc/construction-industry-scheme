@@ -16,13 +16,14 @@
 
 package uk.gov.hmrc.constructionindustryscheme.models
 
+import play.api.Logging
 import uk.gov.hmrc.constructionindustryscheme.models.requests.{ChrisVerificationRequest, VerificationDetails}
 import uk.gov.hmrc.constructionindustryscheme.models.response.GetSubmissionWithVerificationBatchResponse
 import uk.gov.hmrc.constructionindustryscheme.repositories.{StoredRequestedVerification, StoredVerificationContext}
 
 import java.time.LocalDateTime
 
-object VerificationSubmissionContextBuilder {
+object VerificationSubmissionContextBuilder extends Logging {
 
   def build(
     request: ChrisVerificationRequest,
@@ -155,15 +156,21 @@ object VerificationSubmissionContextBuilder {
             verification.verificationResourceRef.toRight(
               s"Missing verificationResourceRef for verificationId: ${verification.verificationId}"
             )
-          actionIndicator         <- verification.actionIndicator
-                                       .map(_.trim)
-                                       .filter(_.nonEmpty)
-                                       .toRight(s"Missing actionIndicator for subcontractorId: $subcontractorId")
+          storedActionIndicator    = verification.actionIndicator.map(_.trim).filter(_.nonEmpty)
           proceedVerification     <-
             // proceed is only populated once a user explicitly proceeds; otherwise fall back to the action indicator
             if verification.proceed.exists(_.trim.nonEmpty) then
               parseYesNo(verification.proceed, s"proceedVerification for subcontractorId: $subcontractorId")
-            else Right(actionIndicator.equalsIgnoreCase("verify"))
+            else Right(storedActionIndicator.exists(_.equalsIgnoreCase("verify")))
+          // The indicator is normally written when the batch is submitted. If it is missing, derive it with the same
+          // rule the submit step uses (proceed = Y is VERIFY, anything else is MATCH) so the poll can still complete.
+          actionIndicator          = storedActionIndicator.getOrElse(if proceedVerification then "VERIFY" else "MATCH")
+          _                        =
+            if storedActionIndicator.isEmpty then
+              logger.warn(
+                s"[VerificationSubmissionContextBuilder] Missing actionIndicator for verificationId=${verification.verificationId}, " +
+                  s"subcontractorId=$subcontractorId; derived '$actionIndicator' from proceed"
+              )
         } yield StoredRequestedVerification(
           verificationResourceRef = verificationResourceRef,
           subcontractorId = subcontractorId,

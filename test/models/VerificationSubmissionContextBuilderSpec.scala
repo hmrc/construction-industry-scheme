@@ -302,11 +302,61 @@ class VerificationSubmissionContextBuilderSpec extends SpecBase {
       ) mustBe Left("Invalid value for proceedVerification for subcontractorId: 10: 'X' (expected 'Y' or 'N')")
     }
 
-    "return an error when proceed and actionIndicator are both missing" in {
-      VerificationSubmissionContextBuilder.buildFromFormpSnapshot(
+    "derive MATCH when proceed and actionIndicator are both missing" in {
+      val result = VerificationSubmissionContextBuilder.buildFromFormpSnapshot(
         response = snapshot(actionIndicator = None, proceed = None),
         verificationBatchResourceRef = 5L
-      ) mustBe Left("Missing actionIndicator for subcontractorId: 10")
+      )
+
+      result.map(_.requestedVerifications.map(r => (r.actionIndicator, r.proceedVerification))) mustBe
+        Right(Seq(("MATCH", false)))
+      result.map(_.actionIndicators.map(_.actionIndicator)) mustBe Right(Seq("MATCH"))
+    }
+
+    "derive VERIFY when actionIndicator is missing and proceed is Y" in {
+      val result = VerificationSubmissionContextBuilder.buildFromFormpSnapshot(
+        response = snapshot(actionIndicator = None, proceed = Some("Y")),
+        verificationBatchResourceRef = 5L
+      )
+
+      result.map(_.requestedVerifications.map(r => (r.actionIndicator, r.proceedVerification))) mustBe
+        Right(Seq(("VERIFY", true)))
+    }
+
+    "derive MATCH when actionIndicator is missing and proceed is N" in {
+      val result = VerificationSubmissionContextBuilder.buildFromFormpSnapshot(
+        response = snapshot(actionIndicator = None, proceed = Some("N")),
+        verificationBatchResourceRef = 5L
+      )
+
+      result.map(_.requestedVerifications.map(r => (r.actionIndicator, r.proceedVerification))) mustBe
+        Right(Seq(("MATCH", false)))
+    }
+
+    "treat a blank actionIndicator as missing" in {
+      val result = VerificationSubmissionContextBuilder.buildFromFormpSnapshot(
+        response = snapshot(actionIndicator = Some("  "), proceed = Some("Y")),
+        verificationBatchResourceRef = 5L
+      )
+
+      result.map(_.requestedVerifications.map(_.actionIndicator)) mustBe Right(Seq("VERIFY"))
+    }
+
+    "keep a stored actionIndicator instead of deriving one" in {
+      val result = VerificationSubmissionContextBuilder.buildFromFormpSnapshot(
+        response = snapshot(actionIndicator = Some("match"), proceed = Some("Y")),
+        verificationBatchResourceRef = 5L
+      )
+
+      result.map(_.requestedVerifications.map(r => (r.actionIndicator, r.proceedVerification))) mustBe
+        Right(Seq(("match", true)))
+    }
+
+    "still return an error when actionIndicator is missing and proceed is invalid" in {
+      VerificationSubmissionContextBuilder.buildFromFormpSnapshot(
+        response = snapshot(actionIndicator = None, proceed = Some("X")),
+        verificationBatchResourceRef = 5L
+      ) mustBe Left("Invalid value for proceedVerification for subcontractorId: 10: 'X' (expected 'Y' or 'N')")
     }
   }
 
