@@ -3,7 +3,7 @@ import sbt.*
 
 object AppDependencies {
 
-  private val bootstrapVersion       = "10.8.0"
+  private val bootstrapVersion       = "10.9.0"
   private val hmrcMongoVersion       = "2.14.0"
   private val quartzSchedulerVersion = "1.2.2-pekko-1.0.x"
 
@@ -20,7 +20,8 @@ object AppDependencies {
   val test: Seq[ModuleID] = Seq(
     "org.scalatest"     %% "scalatest"               % "3.2.19"         % Test,
     "uk.gov.hmrc"       %% "bootstrap-test-play-30"  % bootstrapVersion % Test,
-    "uk.gov.hmrc.mongo" %% "hmrc-mongo-test-play-30" % hmrcMongoVersion % Test
+    "uk.gov.hmrc.mongo" %% "hmrc-mongo-test-play-30" % hmrcMongoVersion % Test,
+    "org.wiremock"       % "wiremock"                % "3.13.2"         % Test
   )
 
   val it: Seq[Nothing] = Seq.empty
@@ -31,6 +32,8 @@ object AppDependencies {
 
   val exclusions: Seq[ExclusionRule] = Seq(
     ExclusionRule("com.mchange", "c3p0"),
-    ExclusionRule("com.mchange", "mchange-commons-java")
+    ExclusionRule("com.mchange", "mchange-commons-java"),
+    // old WireMock beta pulled in transitively is incompatible with the Jackson version in bootstrap 10.9.0
+    ExclusionRule("com.github.tomakehurst", "wiremock")
   )
 }

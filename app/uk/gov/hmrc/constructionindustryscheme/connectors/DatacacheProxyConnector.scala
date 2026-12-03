@@ -58,17 +58,20 @@ class DatacacheProxyConnector @Inject() (
 
     http
       .get(endpoint)
-      .execute[JsValue]
-      .flatMap { json =>
-        (json \ "status").asOpt[String] match {
-          case Some(s) =>
-            Future.successful(mapProxyStatus(s))
-          case None    =>
-            logger.error(s"[DatacacheProxyConnector] invalid payload (missing 'status'): ${json.toString}")
-            Future.failed(
-              UpstreamErrorResponse("rds-datacache-proxy invalid payload", 502, 502)
-            )
-        }
+      .execute[Either[UpstreamErrorResponse, JsValue]]
+      .flatMap {
+        case Left(err)   =>
+          Future.failed(err)
+        case Right(json) =>
+          (json \ "status").asOpt[String] match {
+            case Some(s) =>
+              Future.successful(mapProxyStatus(s))
+            case None    =>
+              logger.error(s"[DatacacheProxyConnector] invalid payload (missing 'status'): ${json.toString}")
+              Future.failed(
+                UpstreamErrorResponse("rds-datacache-proxy invalid payload", 502, 502)
+              )
+          }
       }
   }
 
