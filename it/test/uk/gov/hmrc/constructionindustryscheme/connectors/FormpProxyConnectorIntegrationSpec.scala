@@ -1864,7 +1864,7 @@ class FormpProxyConnectorIntegrationSpec
          |      "totalPayments": "5000.00",
          |      "costOfMaterials": "1000.00",
          |      "totalDeducted": "800.00",
-         |      "subcontractorName": "Smith, John",
+         |      "subcontractorName": "Smith, John"
          |    }
          |  ],
          |  "submission": [
