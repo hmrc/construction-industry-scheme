@@ -73,7 +73,7 @@ class VerificationPollingProcessService @Inject() (
                 toPollReportContent(submission, response)
             }
         } yield reportContent).recover { case NonFatal(ex) =>
-          logger.error(
+          logger.warn(
             s"[VerificationPollingProcessService][process] Failed for verification submission: " +
               s"instanceId=${submission.instanceId}, submissionId=${submission.submissionId}",
             ex
