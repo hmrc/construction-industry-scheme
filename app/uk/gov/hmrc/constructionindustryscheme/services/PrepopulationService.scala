@@ -20,6 +20,7 @@ import uk.gov.hmrc.http.HeaderCarrier
 import uk.gov.hmrc.constructionindustryscheme.connectors.{DatacacheProxyConnector, FormpProxyConnector}
 import uk.gov.hmrc.constructionindustryscheme.models.*
 import uk.gov.hmrc.constructionindustryscheme.models.requests.{ApplyPrepopulationRequest, PrepopulationSubcontractor, UpdateSchemeVersionRequest}
+import uk.gov.hmrc.constructionindustryscheme.utils.Normalise
 
 import scala.concurrent.Future
 import javax.inject.{Inject, Singleton}
@@ -51,13 +52,14 @@ class PrepopulationService @Inject() (
     // AO reference = aoDistrict + aoPayType + aoCheckCode + aoReference
     val accountsOfficeRef: String =
       List(cis.aoDistrict, cis.aoPayType, cis.aoCheckCode, cis.aoReference).flatten.mkString
+    val taxOfficeNumber: String   = Normalise.padTaxOfficeNumber(cis.taxOfficeNumber)
 
     formp.getContractorScheme(instanceId).flatMap {
       case None =>
         val createParams = CreateContractorSchemeParams(
           instanceId = instanceId,
           accountsOfficeReference = accountsOfficeRef,
-          taxOfficeNumber = cis.taxOfficeNumber,
+          taxOfficeNumber = taxOfficeNumber,
           taxOfficeReference = cis.taxOfficeRef
         )
 
@@ -66,7 +68,7 @@ class PrepopulationService @Inject() (
       case Some(existing) =>
         val needsUpdate =
           existing.accountsOfficeReference != accountsOfficeRef ||
-            existing.taxOfficeNumber != cis.taxOfficeNumber ||
+            existing.taxOfficeNumber != taxOfficeNumber ||
             existing.taxOfficeReference != cis.taxOfficeRef
 
         if (!needsUpdate) {
@@ -77,7 +79,7 @@ class PrepopulationService @Inject() (
             schemeId = existing.schemeId,
             instanceId = instanceId,
             accountsOfficeReference = accountsOfficeRef,
-            taxOfficeNumber = cis.taxOfficeNumber,
+            taxOfficeNumber = taxOfficeNumber,
             taxOfficeReference = cis.taxOfficeRef,
             utr = existing.utr,
             name = existing.name,
@@ -101,7 +103,7 @@ class PrepopulationService @Inject() (
         List(cis.aoDistrict, cis.aoPayType, cis.aoCheckCode, cis.aoReference).flatten.mkString
 
       val knownFacts = PrepopKnownFacts(
-        taxOfficeNumber = cis.taxOfficeNumber,
+        taxOfficeNumber = Normalise.padTaxOfficeNumber(cis.taxOfficeNumber),
         taxOfficeReference = cis.taxOfficeRef,
         accountOfficeReference = accountsOfficeRef
       )
