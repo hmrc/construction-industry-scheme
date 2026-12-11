@@ -75,6 +75,38 @@ class PrepopulationServiceSpec extends SpecBase {
       verify(formpProxy, never).updateContractorScheme(any())(any[HeaderCarrier])
     }
 
+    "keeps the leading zero when the known-facts source returns the tax office number without it" in new Setup {
+      val cis = mkCis().copy(taxOfficeNumber = "64")
+
+      when(monthlyReturnService.getCisTaxpayer(eqTo(employerRef))(any[HeaderCarrier]))
+        .thenReturn(Future.successful(cis))
+      when(formpProxy.getContractorScheme(eqTo(instanceId))(any[HeaderCarrier]))
+        .thenReturn(Future.successful(None))
+      when(formpProxy.createContractorScheme(any())(any[HeaderCarrier]))
+        .thenReturn(Future.successful(1234))
+
+      service.prepopulateContractorKnownFacts(instanceId, employerRef).futureValue
+
+      val createCaptor = ArgumentCaptor.forClass(classOf[CreateContractorSchemeParams])
+      verify(formpProxy).createContractorScheme(createCaptor.capture())(any[HeaderCarrier])
+      createCaptor.getValue.taxOfficeNumber mustBe "064"
+    }
+
+    "does not update a stored padded tax office number when the source returns it without the zero" in new Setup {
+      val cis      = mkCis().copy(taxOfficeNumber = "64")
+      val existing = mkExistingScheme("123AB456789", "064", cis.taxOfficeRef)
+
+      when(monthlyReturnService.getCisTaxpayer(eqTo(employerRef))(any[HeaderCarrier]))
+        .thenReturn(Future.successful(cis))
+      when(formpProxy.getContractorScheme(eqTo(instanceId))(any[HeaderCarrier]))
+        .thenReturn(Future.successful(Some(existing)))
+
+      service.prepopulateContractorKnownFacts(instanceId, employerRef).futureValue
+
+      verify(formpProxy, never).updateContractorScheme(any())(any[HeaderCarrier])
+      verify(formpProxy, never).createContractorScheme(any())(any[HeaderCarrier])
+    }
+
     "updates existing scheme when AO ref or tax office details differ" in new Setup {
       val cis      = mkCis()
       val existing = mkExistingScheme(
