@@ -110,7 +110,7 @@ class SubmissionControllerIntegrationSpec
       submissionId = id,
       instanceId = "instance-123",
       correlationId = correlationId,
-      lastMessageDate = Instant.parse("2026-06-19T10:00:00Z"),
+      lastMessageDate = Instant.now(),
       numPolls = 0,
       pollInterval = 10,
       pollUrl = pollUrl,
