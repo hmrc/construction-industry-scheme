@@ -99,4 +99,25 @@ class NormaliseSpec extends AnyWordSpec with Matchers {
       Normalise.normaliseNino("AA1234567A") mustBe "AA1234567A"
     }
   }
+
+  "Normalise.padTaxOfficeNumber" should {
+    "left-pad a 2 digit value to 3 digits" in {
+      Normalise.padTaxOfficeNumber("64") mustBe "064"
+    }
+
+    "left-pad a 1 digit value to 3 digits" in {
+      Normalise.padTaxOfficeNumber("7") mustBe "007"
+    }
+
+    "leave a 3 digit value unchanged" in {
+      Normalise.padTaxOfficeNumber("064") mustBe "064"
+      Normalise.padTaxOfficeNumber("120") mustBe "120"
+    }
+
+    "leave non-numeric, empty or longer values unchanged" in {
+      Normalise.padTaxOfficeNumber("A4") mustBe "A4"
+      Normalise.padTaxOfficeNumber("") mustBe ""
+      Normalise.padTaxOfficeNumber("1234") mustBe "1234"
+    }
+  }
 }

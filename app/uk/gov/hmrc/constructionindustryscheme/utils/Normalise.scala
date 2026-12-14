@@ -35,4 +35,11 @@ object Normalise {
 
   def normaliseCompact(value: String): String =
     value.replaceAll("\\s", "").toUpperCase
+
+  // Tax office numbers are 3 digits. The known-facts source holds them as NUMBER(3,0), so 064 arrives as "64".
+  // Left-pad all-digit values shorter than 3 so the leading zero is kept; anything else is returned unchanged.
+  def padTaxOfficeNumber(value: String): String =
+    if (value != null && value.nonEmpty && value.length < 3 && value.forall(_.isDigit))
+      value.reverse.padTo(3, '0').reverse
+    else value
 }
