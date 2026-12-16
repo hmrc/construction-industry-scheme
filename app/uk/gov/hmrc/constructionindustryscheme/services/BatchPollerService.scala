@@ -42,7 +42,7 @@ class BatchPollerService @Inject() (
         val verificationSubmissions  = submissions.verificationSubmissions
         val monthlyReturnSubmissions = submissions.monthlyReturnSubmissions
 
-        logger.info(
+        logger.warn(
           s"[BatchPollerService][run] GetBatchPollSubmissions returned " +
             s"verificationSubmissions=${verificationSubmissions.size}, " +
             s"monthlyReturnSubmissions=${monthlyReturnSubmissions.size}"
@@ -52,9 +52,11 @@ class BatchPollerService @Inject() (
           verificationSubmissions.isEmpty &&
           monthlyReturnSubmissions.isEmpty
         ) {
-          generatePollReportService.generatePollReport(
-            Seq.empty[PollReportContent]
-          )
+          generatePollReportService
+            .generatePollReport(
+              Seq.empty[PollReportContent]
+            )
+            .map(_ => logSummary(0, 0, Seq.empty[PollReportContent]))
         } else {
           val verificationPollingProcess =
             Option
@@ -88,10 +90,9 @@ class BatchPollerService @Inject() (
           for {
             verificationReportContent  <- verificationPollingProcess
             monthlyReturnReportContent <- monthlyReturnPollingProcess
-            _                          <- generatePollReportService.generatePollReport(
-                                            verificationReportContent ++ monthlyReturnReportContent
-                                          )
-          } yield ()
+            allReportContent            = verificationReportContent ++ monthlyReturnReportContent
+            _                          <- generatePollReportService.generatePollReport(allReportContent)
+          } yield logSummary(verificationSubmissions.size, monthlyReturnSubmissions.size, allReportContent)
         }
       }
       .recover { case NonFatal(exception) =>
@@ -99,8 +100,25 @@ class BatchPollerService @Inject() (
           "[BatchPollerService][run] Failed to get submission to poll",
           exception
         )
+        logger.error("[BatchPollerService][summary] outcome=failed")
       }
   }
+
+  // Single, stable-format line per run so Kibana can search and alert on it.
+  private def logSummary(
+    verificationCount: Int,
+    monthlyReturnCount: Int,
+    reportContent: Seq[PollReportContent]
+  ): Unit =
+    logger.warn(
+      s"[BatchPollerService][summary] outcome=completed " +
+        s"verificationSubmissions=$verificationCount " +
+        s"monthlyReturnSubmissions=$monthlyReturnCount " +
+        s"reportRows=${reportContent.size} " +
+        s"notPolled=${reportContent.count(_.correlationId == NotPolledCorrelationId)}"
+    )
+
+  private val NotPolledCorrelationId = "(not polled)"
 
   private def runPollingProcess[A](
     processName: String,
