@@ -54,9 +54,9 @@ class BatchPollerScheduledService @Inject() (
       }
       .map {
         case Some(_) =>
-          logger.info(s"batch-poller-job completed (lock acquired). endTime=${System.currentTimeMillis()}")
+          logger.warn(s"batch-poller-job completed (lock acquired). endTime=${System.currentTimeMillis()}")
         case None    =>
-          logger.info(
+          logger.warn(
             s"batch-poller-job skipped (lock held by another instance). endTime=${System.currentTimeMillis()}"
           )
       }
