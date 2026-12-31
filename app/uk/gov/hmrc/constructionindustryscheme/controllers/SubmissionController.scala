@@ -73,8 +73,10 @@ class SubmissionController @Inject() (
         )
     }
 
+  private val MaxSubmissionBodySize: Long = 1024L * 1024
+
   def submitToChris(submissionId: String): Action[JsValue] =
-    authorise(parse.json).async { implicit request =>
+    authorise(parse.json(maxLength = MaxSubmissionBodySize)).async { implicit request =>
       request.body
         .validate[ChrisSubmissionRequest]
         .fold(
