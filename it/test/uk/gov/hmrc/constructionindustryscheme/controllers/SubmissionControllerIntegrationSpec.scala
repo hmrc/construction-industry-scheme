@@ -18,13 +18,14 @@ package uk.gov.hmrc.constructionindustryscheme.controllers
 
 import com.github.tomakehurst.wiremock.client.WireMock.*
 import com.github.tomakehurst.wiremock.http.Fault
+import org.apache.pekko.util.ByteString.UTF_8
 import org.scalatest.concurrent.{IntegrationPatience, ScalaFutures}
 import org.scalatest.matchers.must.Matchers
 import org.scalatest.matchers.must.Matchers.mustBe
 import org.scalatest.wordspec.AnyWordSpec
 import org.scalatest.OptionValues
 import org.scalatest.EitherValues.*
-import play.api.http.Status.{BAD_GATEWAY, BAD_REQUEST, CREATED, NO_CONTENT, UNAUTHORIZED}
+import play.api.http.Status.{ACCEPTED, BAD_GATEWAY, BAD_REQUEST, CREATED, NO_CONTENT, REQUEST_ENTITY_TOO_LARGE, UNAUTHORIZED}
 import play.api.libs.json.{JsNull, JsObject, JsValue, Json}
 import uk.gov.hmrc.constructionindustryscheme.itutil.{ApplicationWithWiremock, AuthStub}
 import uk.gov.hmrc.constructionindustryscheme.repositories.{ChrisSubmissionSessionData, ChrisSubmissionSessionRepository, StoredVerificationContext}
@@ -406,6 +407,114 @@ class SubmissionControllerIntegrationSpec
       )
 
       response.swap.value.statusCode mustBe UNAUTHORIZED
+    }
+
+    "return 413 when submission payload exceeds the maximum body size" in {
+      AuthStub.authorisedWithCisEnrolment(
+        taxOfficeNumber = "123",
+        taxOfficeReference = "AB456"
+      )
+
+      val largeJson = Json.obj(
+        "padding" -> ("x" * (1024 * 1024))
+      )
+
+      val payloadSize = Json.stringify(largeJson)
+        .getBytes(UTF_8)
+        .length
+
+      payloadSize must be > (1024 * 1024)
+
+      val response = postJsonEither(
+        submitToChrisUrl(submissionId),
+        largeJson,
+        "X-Session-Id" -> "Session-123",
+        "Authorization" -> "Bearer it-token"
+      )
+
+      response.swap.value.statusCode mustBe REQUEST_ENTITY_TOO_LARGE
+
+      verify(
+        0,
+        postRequestedFor(
+          urlPathEqualTo("/submission/ChRIS/CISR/Filing/sync/CIS300MR")
+        )
+      )
+    }
+
+    "successfully submit a large standard monthly return" in {
+      AuthStub.authorisedWithCisEnrolment(
+        taxOfficeNumber = "999",
+        taxOfficeReference = "XYZ123"
+      )
+
+      stubCisTaxpayer()
+      stubInitialGovTalkStatusNotFound()
+      stubCreateGovTalkStatus()
+      stubGovTalkUpdateSteps()
+
+      val subcontractors = (1 to 600).map { i =>
+        Json.obj(
+          "subcontractorType" -> "company",
+          "tradingName" -> s"Test Company $i Ltd",
+          "utr" -> (1000000000L + i).toString,
+          "verificationNumber" -> f"V$i%010d",
+          "totalPayments" -> 1000,
+          "costOfMaterials" -> 100,
+          "totalDeducted" -> 180
+        )
+      }
+
+      val largeJson = validRequestJson.as[JsObject] ++ Json.obj(
+        "returnType" -> "MonthlyStandardReturn",
+        "isResubmission" -> false,
+        "clientTaxOfficeNumber" -> "999",
+        "clientTaxOfficeRef" -> "XYZ123",
+        "inactivity" -> "no",
+        "standard" -> Json.obj(
+          "subcontractors" -> subcontractors,
+          "declarations" -> Json.obj(
+            "employmentStatus" -> "yes",
+            "verification" -> "yes"
+          )
+        )
+      )
+
+      Json.stringify(largeJson).getBytes(UTF_8).length must be > (100 * 1024)
+
+      stubFor(
+        post(urlPathEqualTo("/submission/ChRIS/CISR/Filing/sync/CIS300MR"))
+          .willReturn(
+            aResponse()
+              .withStatus(200)
+              .withHeader("Content-Type", "application/xml")
+              .withTransformers("response-template")
+              .withBody(
+                """<GovTalkMessage>
+                  |  <Header>
+                  |    <MessageDetails>
+                  |      <Class>IR-CIS-CIS300MR</Class>
+                  |      <Qualifier>acknowledgement</Qualifier>
+                  |      <Function>submit</Function>
+                  |      <CorrelationID>{{request.headers.CorrelationId}}</CorrelationID>
+                  |      <ResponseEndPoint PollInterval="10">http://localhost:11111/poll</ResponseEndPoint>
+                  |    </MessageDetails>
+                  |  </Header>
+                  |  <Body/>
+                  |</GovTalkMessage>""".stripMargin
+              )
+          )
+      )
+
+      val response = postJson(
+        submitToChrisUrl("sub-large-return"),
+        largeJson,
+        "X-Session-Id" -> "Session-123",
+        "Authorization" -> "Bearer it-token"
+      )
+
+      response.status mustBe ACCEPTED
+      (response.json \ "status").as[String] mustBe "ACCEPTED"
     }
   }
 
